@@ -1,5 +1,5 @@
 // Central store: songs, the open project, selection, transport. Tiny event emitter + undo history.
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { detectedMarks } from "./timing.js";
 
 const listeners = {};
@@ -256,9 +256,9 @@ export async function autosave() {
     await api.put(`/api/projects/${p.id}`, JSON.parse(sent));
     if (S.project === p && JSON.stringify(p) === sent) S.dirty = false;
     else if (S.project === p) { clearTimeout(saveTimer); saveTimer = setTimeout(autosave, 1000); }
-    try { localStorage.setItem("lastProject", p.id); } catch {}
+    try { localStorage.setItem("lastProject", p.id); } catch (e) { storageFailed("last project", e); }
     emit("saved");
-  } catch (e) { console.error("autosave failed", e); }
+  } catch (e) { console.error("autosave failed", e); toast(`Autosave failed: ${e.message} - your latest changes aren't saved yet`, true, 9000); }
 }
 export async function syncNow() {
   clearTimeout(syncTimer);

@@ -89,6 +89,9 @@ def main():
     except ImportError as e:                 # a library Re-Tex needs to start is gone: say which, and the fix
         _cant_start(e)
     port = _free_port(a.port)
+    if port != a.port:                       # not the port asked for: say so (a bookmark to the usual one won't work)
+        print(f"\n  Port {a.port} is in use by another program, so Re-Tex uses port {port or '(a random one)'} instead.",
+              flush=True)
     url = f"http://127.0.0.1:{port}/"
     print(f"\n  Re-Tex running at {url}\n  (close this window to quit)\n", flush=True)
     if not a.no_browser:

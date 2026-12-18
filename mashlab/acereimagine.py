@@ -839,7 +839,10 @@ def renders(limit=25):
     for d in sorted(ACE_DIR.glob("acerender-*"), key=lambda d: d.stat().st_mtime, reverse=True):
         try:
             m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            import sys
+            print(f"[ACE Reimagine] {d.name} is left out of the list: its meta.json can't be read ({type(e).__name__}: {e})",
+                  file=sys.stderr, flush=True)
             continue
         m.setdefault("created", (d / "meta.json").stat().st_mtime)
         m.setdefault("mode_label", MODES.get(m.get("mode", "enhancer"), "ACE Reimagine"))

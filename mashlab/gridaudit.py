@@ -566,8 +566,10 @@ def load_song_drums_and_mix(sid, tspec=""):
         for s in ("bass", "other", "vocals"):
             try:
                 parts.append(library.load_stem(sid, s, tspec).mean(0))
-            except Exception:
-                pass
+            except Exception as e:
+                import sys
+                print(f"[grid audit] the {s} stem of {sid} couldn't be loaded ({type(e).__name__}: {e}) - the audit "
+                      "listens to the other stems only", file=sys.stderr, flush=True)
         if parts:
             n = min(len(p) for p in parts)
             mix = sum(p[:n] for p in parts)

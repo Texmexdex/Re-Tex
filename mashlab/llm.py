@@ -95,8 +95,12 @@ class LocalLlm:
             import torch
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
-        except Exception:
-            pass
+        except ImportError:
+            pass                                     # no torch: nothing on the graphics card to free
+        except Exception as e:
+            import sys
+            print(f"[llm] couldn't free the graphics card's memory ({type(e).__name__}: {e}) - the next step may run "
+                  "out of VRAM; restart Re-Tex if it does", file=sys.stderr, flush=True)
 
 
 class OpenAiLlm:

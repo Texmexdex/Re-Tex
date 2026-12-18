@@ -1,6 +1,6 @@
 // Boot, event routing, shortcuts, project/save/export dialogs, per-song controls, status bar.
 import { ICONS } from "./icons.js";
-import { api, connectEvents } from "./api.js";
+import { api, connectEvents, storageFailed, noticeOnce } from "./api.js";
 import { S, on, emit, edit, setProject, doUndo, doRedo, toast, refreshWaiting, secPerBeat, transportPos, songMult, history, playedTuning, syncNow, fullSong, projectInfo } from "./state.js";
 import { lockFor } from "./timing.js";
 import { loadSongs } from "./library.js";
@@ -164,7 +164,7 @@ function renderProjSongs() {
     const job = [...S.jobs.values()].find((j) => j.kind === "lock" && j.ref === sid && (j.status === "running" || j.status === "queued"));
     // the grid this project plays the song on: its own timing (Marks mode) or the song's grid - each has its own lock
     const ownGrid = cfg.marks || null, fi = S.fullDone.get(sid);
-    if (ownGrid && !fi) fullSong(sid).then(renderProjSongs).catch(() => {});
+    if (ownGrid && !fi) fullSong(sid).then(renderProjSongs).catch((e) => noticeOnce("fullSong:" + sid, `Couldn't load ${info.title || sid} (${e.message}) - its lock button may be wrong`, e));
     const lockOk = ownGrid ? !!(fi && lockFor(projectInfo(fi))) : !!info.lock_ok;
     const startLock = (body) => {
       pendingLockSnap.add(sid);
@@ -428,12 +428,12 @@ window.addEventListener("beforeunload", (e) => { if (S.dirty && S.project?.clips
 
 // ---------------------------------------------------------------- splitter between timeline and inspector
 const insp = document.getElementById("inspector");
-try { const h = +localStorage.getItem("inspH"); if (h > 80) insp.style.height = h + "px"; } catch {}
+try { const h = +localStorage.getItem("inspH"); if (h > 80) insp.style.height = h + "px"; } catch (e) { storageFailed("panel size", e, false); }
 document.getElementById("splitter").addEventListener("mousedown", (e) => {
   const y0 = e.clientY, h0 = insp.getBoundingClientRect().height;
   const mv = (ev) => { insp.style.height = Math.max(90, Math.min(innerHeight - 220, h0 - (ev.clientY - y0))) + "px"; };
   window.addEventListener("mousemove", mv);
-  window.addEventListener("mouseup", () => { window.removeEventListener("mousemove", mv); try { localStorage.setItem("inspH", parseInt(insp.style.height)); } catch {} }, { once: true });
+  window.addEventListener("mouseup", () => { window.removeEventListener("mousemove", mv); try { localStorage.setItem("inspH", parseInt(insp.style.height)); } catch (e) { storageFailed("panel size", e); } }, { once: true });
 });
 
 // handy for debugging from the browser console
@@ -443,9 +443,10 @@ window.__ml = { S, edit, doUndo, doRedo, history, setProject, view, zoomAt };
 (async () => {
   await loadSongs();
   let last = null;
-  try { last = localStorage.getItem("lastProject"); } catch {}
+  try { last = localStorage.getItem("lastProject"); } catch (e) { storageFailed("last project", e, false); }
   if (last) {
-    try { setProject(await api.get(`/api/projects/${last}`)); setTimeout(fit, 50); return; } catch {}
+    try { setProject(await api.get(`/api/projects/${last}`)); setTimeout(fit, 50); return; }
+    catch (e) { toast(`Couldn't reopen your last project (${e.message}) - started a new one; the old one is still in Projects if it exists`, true, 9000); console.error(e); }
   }
   await newProject();
 })();

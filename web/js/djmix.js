@@ -2,16 +2,16 @@
 // plays it in time. Remix (default): one song is the bed as recorded, the other's vocal goes on top line by line,
 // optionally a third song's drums. Blend: stems swapped between the songs part by part. Shows the DJ's plan and
 // reasons, then opens it like any mashup.
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { S, on, setProject, toast } from "./state.js";
 import { modal } from "./ui.js";
 import { fit } from "./timeline.js";
 import { play } from "./transport.js";
 
 let m = null, pendingJob = null, pendingAutoplay = null, last = null;
-const saved = (() => { try { return JSON.parse(localStorage.getItem("djPicks") || "{}"); } catch { return {}; } })();
+const saved = (() => { try { return JSON.parse(localStorage.getItem("djPicks") || "{}"); } catch (e) { storageFailed("DJ Mix", e, false); return {}; } })();
 const st = Object.assign({ a: "", b: "", c: "", prompt: "", minutes: 3, planner: "claude", style: "remix" }, saved);
-const persist = () => { try { localStorage.setItem("djPicks", JSON.stringify(st)); } catch {} };
+const persist = () => { try { localStorage.setItem("djPicks", JSON.stringify(st)); } catch (e) { storageFailed("DJ Mix", e); } };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function songPicker(el, key, none = "") {

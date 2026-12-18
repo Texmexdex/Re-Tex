@@ -13,18 +13,35 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_JSON = Path(os.environ.get("MASHLAB_SETTINGS") or ROOT / "settings.json")
 
 
-def read_settings():
-    """The settings file as a dict ({} when there isn't one or it can't be read)."""
+_settings_warned = set()
+
+
+def read_settings(strict=False):
+    """The settings file as a dict ({} when there isn't one). When it's there but can't be read, that's said on the
+    console (once) and {} is used - or, with strict (before writing it), it raises instead of overwriting it."""
     try:
         s = json.loads(SETTINGS_JSON.read_text(encoding="utf-8"))
-        return s if isinstance(s, dict) else {}
-    except (OSError, ValueError):
+        if isinstance(s, dict):
+            return s
+        problem = f"it holds a {type(s).__name__}, not a set of settings"
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as e:
+        problem = f"{type(e).__name__}: {e}"
+    msg = f"Re-Tex's settings file {SETTINGS_JSON} can't be read ({problem})"
+    if strict:
+        raise RuntimeError(msg + " - so it isn't overwritten. Fix or delete it, then try again.")
+    if problem not in _settings_warned:
+        _settings_warned.add(problem)
+        import sys
+        print(f"[settings] {msg} - using the default settings for now. Fix or delete the file, then restart Re-Tex.",
+              file=sys.stderr, flush=True)
+    return {}
 
 
 def write_settings(changes):
     """Merge `changes` into the settings file (None removes a key). Takes effect the next time the app starts."""
-    s = read_settings()
+    s = read_settings(strict=True)
     for k, v in changes.items():
         if v is None:
             s.pop(k, None)

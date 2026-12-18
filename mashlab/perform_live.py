@@ -149,9 +149,22 @@ def _read_track(mixer, clips, s_from, n):
             continue
         try:
             Mixer._mix_clip(c, s_from, end, one)
-        except Exception:
-            pass
+        except Exception as e:                       # no quiet failures: this clip is silent in the performance
+            k = (c.get("song"), c.get("stem"), c.get("id"))
+            if k not in _mix_warned:
+                _mix_warned.add(k)
+                import sys
+                print(f"[perform] a clip ({c.get('stem')} of {c.get('song')}) is silent: mixing it failed "
+                      f"({type(e).__name__}: {e})", file=sys.stderr, flush=True)
+                from . import components
+                components.notice("perform_clip", "Perform: a clip couldn't be played",
+                                  "that clip is silent in the performance",
+                                  problem=f"{c.get('stem')} of {c.get('song')}: {type(e).__name__}: {e}",
+                                  fix="re-render the clip (or the song's stems); the console lists every clip it hit")
     return one.a
+
+
+_mix_warned = set()
 
 
 def _paint(dst, mixer, clips, pos, n, pieces, spb, lo_edge, hi_edge):

@@ -1215,7 +1215,10 @@ def match_list(ref_id, limit=400, density=0.5):
             continue
         try:
             C = get_song(s["id"])
-        except Exception:
+        except Exception as e:
+            import sys
+            print(f"[matches] {s.get('title') or s['id']} is left out of the matches: it couldn't be loaded "
+                  f"({type(e).__name__}: {e})", file=sys.stderr, flush=True)
             continue
         if dupes.same_song(ref_id, C.id):
             out.append(dict(id=C.id, title=C.title, score=0, same_song=True, meter_ok=True, rated=True,
@@ -1250,8 +1253,9 @@ def match_list(ref_id, limit=400, density=0.5):
                 uses.append(dict(kind=kind, shift=sh if L is C else -sh, harmony=round(score * 100),
                                  fit=weight * score - 0.05 * abs(sh),
                                  text=_shift_words(sh, "theirs" if L is C else "yours")))
-            except Exception:
-                pass
+            except Exception as e:
+                import sys
+                print(f"[matches] '{kind}' isn't rated for {C.title}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         if C.has_real_vocals:
             add("their vocals over your music", C, R, "vocals")
         if R.has_real_vocals:

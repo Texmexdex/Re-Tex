@@ -4,7 +4,7 @@
 //   2. layer      : Instrument / Stem Swap & Layer Injection (add-a-layer) with stem masking + 15 sound types
 //   3. voice_swap : Multi-model Voice & Timbre Swap (voice-changer convert) - FREE (0 credits), 33 voices + 14 instruments
 //   4. cloud_reuse: Browse & pull prior ACE Studio cloud history takes into Re-Tex - FREE (0 credits)
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { S, on, toast } from "./state.js";
 
 let host = null;         // { body(), prog(html), close(), isVisible(), trackPending(sid, pid) }
@@ -14,7 +14,7 @@ let aceStatus = null, modelsCache = null, sttCache = null, cloudHistory = null;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const mmss = (s) => { const t = Math.max(0, Math.round(s || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 
-const saved = (() => { try { return JSON.parse(localStorage.getItem("ace_reimagine") || "{}"); } catch { return {}; } })();
+const saved = (() => { try { return JSON.parse(localStorage.getItem("ace_reimagine") || "{}"); } catch (e) { storageFailed("ACE Reimagine", e, false); return {}; } })();
 const st = Object.assign({
   prompt: "", skipLyrics: false, sttEngine: "whisper_vad", sttLanguage: "english", sttScopeBars: true,
   mode: "enhancer", influence: 0.50,
@@ -25,7 +25,7 @@ const st = Object.assign({
   correctKey: "", correctScale: "Major", removeInstrument: false, removeReverb: false,
   addToMix: true, dropMode: "all", retime: false,
 }, saved);
-const persist = () => { try { localStorage.setItem("ace_reimagine", JSON.stringify(st)); } catch {} };
+const persist = () => { try { localStorage.setItem("ace_reimagine", JSON.stringify(st)); } catch (e) { storageFailed("ACE Reimagine", e); } };
 
 const STT_DEFAULTS = [
   { id: "whisper_vad", label: "Whisper large-v3 (Default · VAD on)", note: "Re-Tex's proven default on GPU. Best general accuracy; Silero VAD can drop soft or breathy singing.", needs_language: false, ok: true },
@@ -881,7 +881,8 @@ function showReview() {
   q("#aceRestart").onclick = async () => {
     if (job) {
       if (!confirm("An ACE Studio run is still in progress. Cancel and start over?")) return;
-      try { await api.post(`/api/jobs/${job}/cancel`, {}); } catch {}
+      try { await api.post(`/api/jobs/${job}/cancel`, {}); }
+      catch (e) { toast(`Couldn't cancel the running ACE Studio job (${e.message}) - it may still be running, so nothing was reset`, true, 9000); console.error(e); return; }
     }
     prep = null; takes = null; renderAce();
   };

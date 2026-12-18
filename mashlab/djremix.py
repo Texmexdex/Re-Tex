@@ -778,7 +778,10 @@ def transcribe_missing(song_ids, progress=lambda f, m="": None):
         progress(k / max(1, len(song_ids)), f"hearing the words of {S.title[:40]}")
         try:
             lyrics.ensure(sid)
-        except Exception:
+        except Exception as e:                      # no quiet failures: the plan goes on without this song's words
+            import sys
+            print(f"[DJ remix] couldn't hear the words of {S.title} ({type(e).__name__}: {e}) - the plan won't use them",
+                  file=sys.stderr, flush=True)
             continue
         S.__dict__.pop("_lyrics", None)                # SongData caches "no transcript" otherwise
 

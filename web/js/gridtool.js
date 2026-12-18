@@ -5,15 +5,15 @@
 //
 // Editing works on bars, by the rules in gridedit.js (the user's, Oct 19): drag / Ctrl+drag / Shift+drag a bar line or a
 // beat, click + Del deletes, double-click a mark = bar's 1 / plain beat, double-click elsewhere = add a beat.
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { detectedMarks } from "./timing.js";
 import * as E from "./gridedit.js";
 
 const $ = (id) => document.getElementById(id);
 const sid = new URLSearchParams(location.search).get("sid");
 const pid = new URLSearchParams(location.search).get("pid");      // opened from this project (it can save just for it)
-const ls = (k, d) => { try { return JSON.parse(localStorage.getItem("grid_" + k)) ?? d; } catch { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem("grid_" + k, JSON.stringify(v)); } catch {} };
+const ls = (k, d) => { try { return JSON.parse(localStorage.getItem("grid_" + k)) ?? d; } catch (e) { storageFailed("Beat grid " + k, e, false); return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem("grid_" + k, JSON.stringify(v)); } catch (e) { storageFailed("Beat grid", e); } };
 const bus = "BroadcastChannel" in window ? new BroadcastChannel("retex") : null;
 
 let info = null, buf = null, mono = null;

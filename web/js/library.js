@@ -390,7 +390,10 @@ document.getElementById("btnFolder").onclick = () => createFolder(null, [...libS
 
 // ---------------------------------------------------------------- adding songs
 let caps = { ultra: false, sw: false, default_quality: "best" };
-api.get("/api/capabilities").then((c) => (caps = c)).catch(() => {});
+api.get("/api/capabilities").then((c) => (caps = c)).catch((e) => {
+  toast(`Couldn't ask Re-Tex which separation models are installed (${e.message}) - separation choices may be wrong until you reload`, true, 9000);
+  console.error(e);
+});
 
 async function reseparate(ids) {
   if (!caps.ultra) { toast("Ultra separation needs the BS-Roformer model (found in Ultimate Vocal Remover's models folder)", true, 6000); return; }

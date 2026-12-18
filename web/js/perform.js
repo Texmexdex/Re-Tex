@@ -7,7 +7,7 @@
 //                        hold the key to play it on top, looping, on a layer lane of its own
 //     1-9                pick the lane the effect pads play on
 //   Space still plays / stops; all other keys stay Re-Tex's.
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { S, on, edit, uid, toast } from "./state.js";
 import { currentHighlight, clearHighlight } from "./timeline.js";
 
@@ -28,8 +28,8 @@ const KEY_OF = (e) => { const m = /^Key([A-Z])$/.exec(e.code || ""); return m ? 
 
 let active = false;
 let st = { quant: 0.25, gate: 1, triplet: false, sampleQuant: "auto", lane: null };
-try { st = { ...st, ...JSON.parse(localStorage.getItem("perform") || "{}"), lane: null }; } catch {}
-const persist = () => { try { const { lane, ...keep } = st; localStorage.setItem("perform", JSON.stringify(keep)); } catch {} };
+try { st = { ...st, ...JSON.parse(localStorage.getItem("perform") || "{}"), lane: null }; } catch (e) { storageFailed("Perform", e, false); }
+const persist = () => { try { const { lane, ...keep } = st; localStorage.setItem("perform", JSON.stringify(keep)); } catch (e) { storageFailed("Perform", e); } };
 
 const held = new Map();      // key -> { req: Promise<{id}>, track, sample?, layer? }
 const down = new Set();      // keys physically held right now (updated at once, before any network round trip)

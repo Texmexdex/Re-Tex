@@ -49,6 +49,9 @@ def _n_in(sid, stem, tspec=""):
     return info.frames if info.samplerate == SR else int(round(info.frames * SR / info.samplerate))
 
 
+_geo_warned = set()
+
+
 def geometry(sid, stem, bpm, mult, tspec=""):
     """(t0, src, dst, n_out) of the HQ warp for this stem - the grid a draft must land on. Cached."""
     k = (sid, stem, warp.stems_rev(sid), round(bpm, 4), mult, tspec)
@@ -60,7 +63,12 @@ def geometry(sid, stem, bpm, mult, tspec=""):
         return None
     try:
         n_in = _n_in(sid, stem, tspec)
-    except Exception:
+    except Exception as e:                           # no drafts for it: the plain varispeed preview plays meanwhile
+        if k not in _geo_warned:
+            _geo_warned.add(k)
+            import sys
+            print(f"[drafts] can't read the {stem} stem of {sid} ({type(e).__name__}: {e}) - its preview plays plain "
+                  "varispeed (pitch may drift) until the full render lands", file=sys.stderr, flush=True)
         return None
     from . import variant
     beats = variant.beats_for(info, tspec)

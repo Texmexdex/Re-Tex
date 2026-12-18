@@ -1,7 +1,7 @@
 // The pop-out piano roll (web/pianoroll.html, opened by midi.js). Edits one part of a MIDI song at a time on the
 // song's own beat grid (beats = the song's beat index, as midi.json stores them); edits save themselves through
 // PUT /api/midi/{sid}/parts/{pid}, which re-renders the part, and every clip of it in the timeline follows.
-import { api, connectEvents } from "./api.js";
+import { api, connectEvents, storageFailed } from "./api.js";
 
 const q = new URLSearchParams(location.search);
 const SID = q.get("sid");
@@ -116,6 +116,8 @@ async function save() {
   saving = false;
   status();
 }
+// a sound request that failed: say so in the status line (the note didn't sound / may still be sounding)
+const soundFailed = (what) => (e) => { console.error(what, e); $("prStatus").textContent = `${what}: ${e.message}`; };
 function status() {
   const s = $("prStatus");
   s.className = dirty || inflight ? "busy" : "";
@@ -327,7 +329,7 @@ async function startPlay() {
   try {
     await api.post("/api/midi/audition", { sid: SID, pid, ...payload(), from, to, bpm: song.bpm, all: $("prAll").checked });
   } catch (e) { starting = false; $("prPlay").classList.remove("on"); $("prStatus").textContent = e.message; return; }
-  if (!starting) { api.post("/api/midi/audition_stop").catch(() => {}); return; }   // stopped while it rendered
+  if (!starting) { api.post("/api/midi/audition_stop").catch(soundFailed("couldn't stop the playback")); return; }   // stopped while it rendered
   starting = false;
   play = { from, to, t0: performance.now() };
   const tick = () => {
@@ -342,18 +344,18 @@ async function startPlay() {
 async function stopPlay(ended = false) {
   if (play?.raf) cancelAnimationFrame(play.raf);
   const was = !!play; play = null; $("prPlay").classList.remove("on"); draw();
-  if (was && !ended) await api.post("/api/midi/audition_stop").catch(() => {});
+  if (was && !ended) await api.post("/api/midi/audition_stop").catch(soundFailed("couldn't stop the playback"));
 }
 let hearT = 0;
 function hear(p, v = 100) {                // one note, for drawing and the keyboard
   const now = performance.now();
   if (now - hearT < 60) return; hearT = now;
   if (bank) {                                // the pad's ready-made sound: no wait
-    api.post("/api/midi/keys/on", { bank, pitch: p, vel: v }).catch(() => {});
-    setTimeout(() => bank && api.post("/api/midi/keys/off", { bank, pitch: p }).catch(() => {}), 350);
+    api.post("/api/midi/keys/on", { bank, pitch: p, vel: v }).catch(soundFailed("couldn't play the note"));
+    setTimeout(() => bank && api.post("/api/midi/keys/off", { bank, pitch: p }).catch(soundFailed("couldn't stop the note")), 350);
     return;
   }
-  api.post("/api/midi/audition", { sid: SID, pid, notes: [[0, 0.5, p, v]], cc: {}, from: 0, to: 1, bpm: 120 }).catch(() => {});
+  api.post("/api/midi/audition", { sid: SID, pid, notes: [[0, 0.5, p, v]], cc: {}, from: 0, to: 1, bpm: 120 }).catch(soundFailed("couldn't play the note"));
 }
 
 // ---------------------------------------------------------------- mouse
@@ -626,7 +628,7 @@ async function padOnNote(code, pitch) {
   try { await api.post("/api/midi/keys/on", { bank: b, pitch, vel: padVel }); }
   catch {                                                 // the server forgot the sound (restarted): once more
     bank = null; b = await ensureBank();
-    if (b) api.post("/api/midi/keys/on", { bank: b, pitch, vel: padVel }).catch(() => {});
+    if (b) api.post("/api/midi/keys/on", { bank: b, pitch, vel: padVel }).catch(soundFailed("couldn't play the note"));
   }
 }
 function padOffNote(code) {
@@ -634,7 +636,7 @@ function padOffNote(code) {
   if (!h) return;
   padHeld.delete(code);
   if (![...padHeld.values()].some((o) => o.pitch === h.pitch)) padDown.delete(h.pitch);
-  if (bank) api.post("/api/midi/keys/off", { bank, pitch: h.pitch }).catch(() => {});
+  if (bank) api.post("/api/midi/keys/off", { bank, pitch: h.pitch }).catch(soundFailed("couldn't stop the note"));
   if (rec && play) {                                      // played along: the note as long as it was held
     const end = playPos();
     change(() => notes.push({ s: Math.max(0, h.s), l: Math.max(1 / 64, end - h.s), p: h.pitch, v: padVel, sel: false }));
@@ -647,7 +649,7 @@ function padOffNote(code) {
 function padAllOff() {
   for (const code of [...padHeld.keys()]) padOffNote(code);
   padDown.clear(); stepHeld = 0;
-  api.post("/api/midi/keys/all_off").catch(() => {});
+  api.post("/api/midi/keys/all_off").catch(soundFailed("couldn't stop the held notes"));
   draw();
 }
 window.addEventListener("blur", padAllOff);
@@ -756,7 +758,7 @@ function xfShow() {
 }
 $("prXfBtn").onclick = async () => {
   if (!midiSongs.list) {
-    const all = await api.get("/api/songs").catch(() => []);
+    const all = await api.get("/api/songs").catch((e) => { soundFailed("couldn't list the other MIDI songs")(e); return []; });
     midiSongs.list = (Array.isArray(all) ? all : all.songs || []).filter((x) => x.kind === "midi");
   }
   const others = midiSongs.list.filter((x) => x.id !== SID);
@@ -881,9 +883,9 @@ try {
   if (v.snap != null) snap = v.snap;
   if (v.hear != null) $("prHear").checked = v.hear;
   if (v.pad != null) padOn = v.pad;
-} catch {}
+} catch (e) { storageFailed("piano roll", e, false); }
 $("prPad").checked = padOn;
-window.addEventListener("pagehide", () => { try { localStorage.setItem("pianoroll", JSON.stringify({ snap, hear: $("prHear").checked, pad: padOn })); } catch {} });
+window.addEventListener("pagehide", () => { try { localStorage.setItem("pianoroll", JSON.stringify({ snap, hear: $("prHear").checked, pad: padOn })); } catch (e) { storageFailed("piano roll", e); } });
 
 new ResizeObserver(resize).observe($("prWrap"));
 setTool("draw");

@@ -33,7 +33,14 @@ def load(sid):
     """Your lyrics for the song, or None. `stale` = the vocal stem changed since they were lined up (re-separated)."""
     try:
         d = json.loads(path(sid).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:               # no quiet fallbacks: Whisper's words would be used instead
+        from . import components
+        components.notice(f"userlyrics_{sid}", "Your typed lyrics",
+                          "Whisper's transcript is used for this song instead of the lyrics you typed",
+                          problem=f"{path(sid)}: {type(e).__name__}: {e}",
+                          fix="type the lyrics in again (the song view's Lyrics), or fix the file")
         return None
     if d.get("version") != VERSION:
         return None

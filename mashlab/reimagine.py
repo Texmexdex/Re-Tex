@@ -45,7 +45,12 @@ def presets_for(song_ids):
     _, studio = yue2link._cfg()
     try:
         presets = json.loads(Path(studio, "ui", "presets.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return []                                    # this YuE2 Studio has no presets
+    except (OSError, ValueError) as e:
+        import sys
+        print(f"[Reimagine] YuE2 Studio's presets can't be read ({type(e).__name__}: {e}) - none are offered",
+              file=sys.stderr, flush=True)
         return []
     key = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
     out = []
@@ -424,8 +429,10 @@ def _placement(prep, lines):
     try:
         db = yue2link.read_text(rel.rsplit("/", 1)[0] + "/downbeat.lab").split()
         t0 = float(db[0]) if db else 0.0
-    except Exception:
-        pass
+    except Exception as e:
+        import sys
+        print(f"[Reimagine] fallback: the first downbeat couldn't be read ({type(e).__name__}: {e}) - the music is taken "
+              "to start at 0 s, so section cuts may land off the bar", file=sys.stderr, flush=True)
     cuts, owner = plan_sections(prep.get("user_sections") or prep["sections"], lines, bar_s, t0)
     score = resection(abc, cuts)
     tagged = tagged_lyrics(cuts, lines, owner)
@@ -544,7 +551,10 @@ def renders(limit=20):
     for d in sorted(YUE2.glob("render-*"), key=lambda d: d.stat().st_mtime, reverse=True):
         try:
             m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            import sys
+            print(f"[Reimagine] {d.name} is left out of the list: its meta.json can't be read ({type(e).__name__}: {e})",
+                  file=sys.stderr, flush=True)
             continue
         m.setdefault("created", (d / "meta.json").stat().st_mtime)
         m.setdefault("mode_label", MODES.get(m.get("mode", "cover_full"), "melody + harmony"))

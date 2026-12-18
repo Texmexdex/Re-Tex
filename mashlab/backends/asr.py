@@ -136,8 +136,12 @@ def _empty_cuda_cache():
         import torch
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-    except Exception:
-        pass
+    except ImportError:
+        pass                                    # no torch: nothing on the graphics card to free
+    except Exception as e:                      # no quiet failures: the next step may run out of graphics memory
+        import sys
+        print(f"[asr] couldn't free the graphics card's memory ({type(e).__name__}: {e}) - the next step may "
+              "run out of VRAM; restart Re-Tex if it does", file=sys.stderr, flush=True)
 
 
 class AsrBackend(ABC):

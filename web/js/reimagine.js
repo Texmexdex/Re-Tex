@@ -3,7 +3,7 @@
 // 2 Review: edit the style and the lyrics, pick how YuE2 covers it and how hard it follows the style -> 3 Perform ->
 // 4 Keep the takes you like: each is saved as a song with its stems next to the originals, lined up with the mix
 // bar for bar, and (optionally) dropped into the open mix on muted tracks. Past runs stay listed to reopen.
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { S, on, edit, toast, uid } from "./state.js";
 import { modal } from "./ui.js";
 import { mountAce, unmountAce } from "./acereimagine.js";
@@ -11,10 +11,10 @@ import { mountAce, unmountAce } from "./acereimagine.js";
 let m = null, job = null, jobKind = null, prep = null, takes = null;
 const pendingAdd = new Map();             // song id -> project id it should be dropped into once lined up
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const saved = (() => { try { return JSON.parse(localStorage.getItem("reimagine") || "{}"); } catch { return {}; } })();
+const saved = (() => { try { return JSON.parse(localStorage.getItem("reimagine") || "{}"); } catch (e) { storageFailed("Reimagine", e, false); return {}; } })();
 const st = Object.assign({ engine: "yue2", prompt: "", takes: 2, addToMix: true, mode: "cover_full", cfg: 1.0, flow: 32,
                            voices: "both", seed: "", cont: 30 }, saved);
-const persist = () => { try { localStorage.setItem("reimagine", JSON.stringify(st)); } catch {} };
+const persist = () => { try { localStorage.setItem("reimagine", JSON.stringify(st)); } catch (e) { storageFailed("Reimagine", e); } };
 const mmss = (s) => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 
 // how YuE2 covers the mix - YuE2 Studio's cover modes
@@ -344,7 +344,8 @@ function showReview() {
   q("#riRestart").onclick = async () => {
     if (job) {
       if (!confirm("A YuE2 run is still in progress. Cancel it and start over?")) return;
-      try { await api.post(`/api/jobs/${job}/cancel`, {}); } catch {}
+      try { await api.post(`/api/jobs/${job}/cancel`, {}); }
+      catch (e) { toast(`Couldn't cancel the running YuE2 job (${e.message}) - it may still be running, so nothing was reset`, true, 9000); console.error(e); return; }
     }
     prep = null; takes = null; render();
   };

@@ -1,7 +1,7 @@
 // Listening: test results to hear and weigh in on (listening.py). Each session says what was being tried, what each
 // clip is, what was measured and decided - and keeps your verdict and notes, read back before the next round.
 // A/B: starting one clip while another plays picks up at the same moment (versions of one mix, same timeline).
-import { api } from "./api.js";
+import { api, noticeOnce } from "./api.js";
 import { toast } from "./state.js";
 import { modal } from "./ui.js";
 
@@ -12,7 +12,7 @@ const btn = document.getElementById("btnListen");
 
 export async function refreshListenBadge() {
   let r;
-  try { r = await api.get("/api/listening"); } catch { return; }
+  try { r = await api.get("/api/listening"); } catch (e) { noticeOnce("listening", `Couldn't check the listening sessions (${e.message})`, e); return; }
   btn.hidden = !r.enabled;
   const n = r.sessions.reduce((a, s) => a + s.waiting, 0);
   btn.querySelector(".badge").textContent = n ? String(n) : "";

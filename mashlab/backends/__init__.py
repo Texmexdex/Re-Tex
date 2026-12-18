@@ -46,7 +46,16 @@ def vram_free():
             return None
         free, _total = torch.cuda.mem_get_info(0)
         return int(free)
-    except Exception:
+    except ImportError:
+        return None                                  # no torch: CPU only (components.device() says so where it matters)
+    except Exception as e:                           # torch is there but the reading failed: the VRAM guards are off
+        from .. import components
+        components.notice("vram_check", "Free graphics memory check",
+                          "the free-VRAM checks before separation / lyrics are skipped, so a stage may run out of "
+                          "graphics memory instead of stopping with a clear message",
+                          problem=f"torch.cuda.mem_get_info failed: {type(e).__name__}: {e}",
+                          fix="update the NVIDIA driver, or reinstall the CUDA build of torch into Re-Tex's Python",
+                          url="https://pytorch.org/get-started/locally/")
         return None
 
 
@@ -58,8 +67,12 @@ def find_gguf():
         for p in MODELS.rglob("*.gguf"):
             if p.is_file():
                 return p
-    except Exception:
-        pass
+    except OSError as e:                             # a folder it can't read: say so instead of "no model"
+        from .. import components
+        components.notice("gguf_search", "Local language model (GGUF) search",
+                          "Re-Tex carries on as if there were no local language model",
+                          problem=f"searching {MODELS} for a .gguf failed: {type(e).__name__}: {e}",
+                          fix=f"make sure {MODELS} and every folder in it can be read (permissions, a broken link)")
     return None
 
 
@@ -121,7 +134,12 @@ def _torch_cuda():
     try:
         import torch
         return bool(torch.cuda.is_available())
-    except Exception:
+    except ImportError:
+        return False                                 # no torch: CPU
+    except Exception as e:                           # torch is there but broken (a DLL, the driver): say so
+        import sys
+        print(f"[capabilities] torch failed to report the graphics card ({type(e).__name__}: {e}) - listed as CPU; "
+              "reinstall the CUDA build of torch (https://pytorch.org/get-started/locally/)", file=sys.stderr, flush=True)
         return False
 
 

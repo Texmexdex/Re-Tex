@@ -1,6 +1,6 @@
 // Auto-Mashup: pick stems song by song -> one editable project (gridmash); or pick songs (or candidates per role)
 // -> ranked, ready-to-play arrangements.
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { S, on, setProject, toast } from "./state.js";
 import { modal } from "./ui.js";
 import { fit } from "./timeline.js";
@@ -10,7 +10,7 @@ import { groups } from "./folders.js";
 let pendingJob = null, m = null, pendingAutoplay = null, lastResults = null;
 
 // selections survive closing the dialog (and reloads)
-const saved = (() => { try { return JSON.parse(localStorage.getItem("mashupPicks") || "{}"); } catch { return {}; } })();
+const saved = (() => { try { return JSON.parse(localStorage.getItem("mashupPicks") || "{}"); } catch (e) { storageFailed("Mashup picks", e, false); return {}; } })();
 const sel = {
   quick: new Set(saved.quick || []),
   vocals: new Set(saved.vocals || []), music: new Set(saved.music || []),
@@ -29,7 +29,7 @@ function persist() {
       ...Object.fromEntries(Object.entries(sel).map(([k, v]) => [k, [...v]])), opts, collapsed: [...collapsed],
       gridPicks: gm.picks, gridMaster: gm.master, gridSeen: true,
     }));
-  } catch {}
+  } catch (e) { storageFailed("Mashup picks", e); }
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

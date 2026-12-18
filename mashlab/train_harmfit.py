@@ -148,7 +148,9 @@ def _plan_fit(task):
     try:
         g = planner.Grid(A.get_song(v), A.get_song(i), 1.0)
         return v, i, planner.plan_vocals(g, r, 0.5)["fit_info"]
-    except Exception:
+    except Exception as e:
+        print(f"[train_harmfit] pair {v} / {i} ({r}) left out of the training data: {type(e).__name__}: {e}",
+              file=sys.stderr, flush=True)
         return None
 
 

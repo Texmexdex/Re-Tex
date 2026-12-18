@@ -7,13 +7,21 @@ import json
 from .config import song_path
 
 
+_bad_tspec = set()
+
+
 def lock_rev(tspec):
     """The lock revision a timing spec asks for ('' = the song as recorded)."""
     if not tspec:
         return ""
     try:
         return str(json.loads(tspec).get("lock") or "")
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError) as e:
+        if tspec not in _bad_tspec:
+            _bad_tspec.add(tspec)
+            import sys
+            print(f"[variant] a render's timing spec can't be read ({type(e).__name__}: {e}): {tspec[:200]!r} - the song "
+                  "plays as recorded, not locked", file=sys.stderr, flush=True)
         return ""
 
 

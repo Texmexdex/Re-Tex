@@ -23,8 +23,12 @@ def data_dir(override=None):
             s = json.loads(f.read_text(encoding="utf-8"))
             if s.get("data"):
                 return Path(s["data"])
-        except (OSError, ValueError):
+        except FileNotFoundError:
             pass
+        except (OSError, ValueError, AttributeError) as e:     # say so: the library folder may come from elsewhere
+            import sys
+            print(f"  {f} can't be read ({type(e).__name__}: {e}) - its library folder setting is skipped",
+                  file=sys.stderr, flush=True)
         if f.parent == retex and (retex / "mashlab").exists() and (retex / "data").exists():
             return retex / "data"
     return retex / "data"
@@ -40,7 +44,9 @@ def songs(root):
             continue
         try:
             info = json.loads(f.read_text(encoding="utf-8"))
-        except ValueError:
+        except ValueError as e:
+            import sys
+            print(f"  {p.name} is left out: its song.json can't be read ({e})", file=sys.stderr, flush=True)
             continue
         if info.get("beats") and info.get("kind") != "midi" and (p / "stems").exists():
             out.append((p.name, info.get("title") or p.name))

@@ -51,8 +51,14 @@ class Player:
         self.device_index = None
         try:
             self.device_index = self._resolve(self.device_name)
-        except Exception:
-            pass
+        except Exception as e:                       # no quiet fallbacks: say the default device is used instead
+            self.error = (f"couldn't look up the audio output {self.device_name} ({type(e).__name__}: {e}) - using the "
+                          "system default")
+            print(f"[audio] {self.error}", flush=True)
+        else:
+            if self.device_name and self.device_index is None:
+                self.error = f"{self.device_name} isn't connected - using the system default"
+                print(f"[audio] {self.error}", flush=True)
 
     # ------------------------------------------------------------------ stream
     def _ensure_stream(self):
@@ -61,6 +67,8 @@ class Player:
                 return
             try:
                 self._open(self.device_index)
+                if self.device_name and self.device_index is None:      # _open cleared it: still not the one you set
+                    self.error = f"{self.device_name} isn't connected - using the system default"
             except Exception as e:
                 if self.device_index is None:
                     self.stream = None
@@ -149,8 +157,9 @@ class Player:
             try:
                 sd._terminate()
                 sd._initialize()
-            except Exception:
-                pass
+            except Exception as e:
+                self.error = f"couldn't re-scan the audio devices ({type(e).__name__}: {e}) - the list may be out of date"
+                print(f"[audio] {self.error}", flush=True)
             self.device_index = self._resolve(self.device_name)
             if busy:
                 self._ensure_stream()

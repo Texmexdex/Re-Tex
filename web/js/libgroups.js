@@ -1,7 +1,7 @@
 // Library "group by": the song list sectioned by folder, artist, album, genre, songs that work together, key,
 // tempo, meter, month added, year, vocals or how the stems were made. Artist / album / genre / year come from the files' tags (server:
 // libmeta.py) and can be edited (Edit info…, or drag songs onto a section); your edits always win.
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { S, on, emit, toast } from "./state.js";
 import { modal } from "./ui.js";
 
@@ -21,8 +21,8 @@ export const SEPARATION = {
 export const sepOf = (s) => (s.kind === "midi" ? "midi" : SEPARATION[s.separation] ? s.separation : "demucs");
 export const EDITABLE = { artist: "artist", album: "album", genre: "genre", year: "year" };   // mode -> meta field
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { storageFailed("library " + k, e, false); return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { storageFailed("library", e); } };
 
 S.meta = {};
 S.genres = [];
@@ -39,7 +39,8 @@ export function toggleCollapsed(key) {
 }
 
 export async function loadMeta() {
-  try { const r = await api.get("/api/library/meta"); S.meta = r.meta; S.genres = r.genres; S.listen = r.listen; } catch {}
+  try { const r = await api.get("/api/library/meta"); S.meta = r.meta; S.genres = r.genres; S.listen = r.listen; }
+  catch (e) { toast(`Couldn't load the library's artist / album / genre info (${e.message}) - grouping by them shows nothing`, true, 8000); console.error(e); }
   emit("libgroups");
 }
 export async function loadCompat() {

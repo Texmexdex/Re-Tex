@@ -54,16 +54,24 @@ def _free_gpu():
                         setattr(m, n, None)
                 else:
                     setattr(m, n, None)
-        except Exception:
-            pass
+        except ImportError:
+            pass                                     # that part of Re-Tex can't load here: none of its models are loaded
+        except Exception as e:
+            import sys
+            print(f"listen: couldn't drop the {mod} models ({type(e).__name__}: {e}) - less GPU memory for the listener",
+                  file=sys.stderr, flush=True)
     align.unload()
     try:
         import torch
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
             return torch.cuda.mem_get_info()[0]
-    except Exception:
-        pass
+    except ImportError:
+        pass                                         # no torch here: nothing to free or measure
+    except Exception as e:
+        import sys
+        print(f"listen: couldn't free / measure the GPU memory ({type(e).__name__}: {e}) - it may run slowly or out of "
+              "memory", file=sys.stderr, flush=True)
     return None
 
 

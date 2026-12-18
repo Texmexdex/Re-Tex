@@ -166,8 +166,10 @@ def build(sid, backend, mash=None):
     finally:
         try:
             backend.unload()
-        except Exception:
-            pass
+        except Exception as e:
+            import sys
+            print(f"[lyrics] unloading the speech model failed ({type(e).__name__}: {e}) - its memory may stay in use",
+                  file=sys.stderr, flush=True)
     segments = raw.get("segments", []) or []
     data = dict(version=VERSION,
                 backend=raw.get("backend", getattr(backend, "name", "?")),
@@ -193,8 +195,10 @@ def ensure(sid, backend_factory=None):
         if cached.get("cache_key") == cache_key(sid, backend):
             try:
                 backend.unload()
-            except Exception:
-                pass
+            except Exception as e:
+                import sys
+                print(f"[lyrics] unloading the speech model failed ({type(e).__name__}: {e}) - its memory may stay in use",
+                      file=sys.stderr, flush=True)
             return cached
         return build(sid, backend)
     return build(sid, backend_factory())

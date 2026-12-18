@@ -65,8 +65,9 @@ def _publish(kind, d):
     try:
         from .events import bus
         bus.publish(kind, info=d)
-    except Exception:
-        pass
+    except Exception as e:                           # the page won't show it: at least the console does
+        print(f"[components] couldn't send '{kind}' for {d.get('name')} to the page ({type(e).__name__}: {e}): "
+              f"{d.get('problem')} - fix: {d.get('fix')}", file=sys.stderr, flush=True)
 
 
 def _importable(mod):

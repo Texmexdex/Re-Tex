@@ -470,7 +470,10 @@ def prune_cache(max_gb=20):
     try:
         files = sorted(CACHE.glob("*/*.npy"), key=lambda p: p.stat().st_atime)
         total = sum(p.stat().st_size for p in files)
-    except OSError:
+    except OSError as e:
+        import sys
+        print(f"[cache] couldn't measure the render cache in {CACHE} ({type(e).__name__}: {e}) - it isn't trimmed this "
+              f"time, so it can grow past {max_gb} GB", file=sys.stderr, flush=True)
         return
     open_paths = set()
     with _open_lock:

@@ -125,7 +125,8 @@ def write_index(out_root):
     for f in sorted(Path(out_root).glob("*/map.json")):
         try:
             m = json.loads(f.read_text(encoding="utf-8"))
-        except ValueError:
+        except ValueError as e:
+            print(f"  {f} is left out of the index: it can't be read ({e})", file=sys.stderr, flush=True)
             continue
         tempo, bars = summary_text(m)
         rows.append(dict(href=f"{f.parent.name}/report.html", title=m.get("title") or f.parent.name, tempo=tempo, bars=bars,

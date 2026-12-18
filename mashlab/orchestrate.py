@@ -117,7 +117,10 @@ def _zeroshot_preset(text, classifier=None):
         return None
     try:
         label = classifier(text, list(STYLE_BUNDLES.keys()))
-    except Exception:
+    except Exception as e:
+        import sys
+        print(f"[auto-mashup] fallback: matching your style prompt to a preset failed ({type(e).__name__}: {e}) - "
+              "using 'balanced' (plus any numbers / words it understood)", file=sys.stderr, flush=True)
         return None
     return label if label in STYLE_BUNDLES else None
 
@@ -358,8 +361,12 @@ def _empty_cache():
         import torch
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-    except Exception:
-        pass
+    except ImportError:
+        pass                                    # no torch: nothing on the graphics card to free
+    except Exception as e:                      # no quiet failures: the next step may run out of graphics memory
+        import sys
+        print(f"[auto-mashup] couldn't free the graphics card's memory ({type(e).__name__}: {e}) - the next step may "
+              "run out of VRAM; restart Re-Tex if it does", file=sys.stderr, flush=True)
 
 
 def _unload_beats():
@@ -376,10 +383,27 @@ def _unload_beats():
 # ================================================================== D.1 end-to-end pipeline
 
 def _emit(progress, f, msg):
+    from .jobs import JobCancelled
     try:
         progress(f, msg)
-    except Exception:
-        pass
+    except JobCancelled:
+        raise                                        # Cancel must stop the run, not be swallowed with the progress
+    except Exception as e:
+        import sys
+        print(f"[auto-mashup] progress report failed ({type(e).__name__}: {e}) - the run carries on", file=sys.stderr,
+              flush=True)
+
+
+def _stage_failed(stage, sid, e, consequence):
+    """A per-song step of the auto-mashup failed and the run carries on without it: say so (console, and the page's
+    fallback dialog once per run per stage) - no quiet fallbacks."""
+    import sys
+    from . import components
+    print(f"[auto-mashup] {stage} failed for song {sid}: {type(e).__name__}: {e} - {consequence}", file=sys.stderr,
+          flush=True)
+    components.notice(f"automash_{stage}", f"Auto-mashup: {stage}", consequence,
+                      problem=f"song {sid}: {type(e).__name__}: {e}",
+                      fix=f"open the song and run its {stage} again; if it keeps failing, this error is the bug to report")
 
 
 def run(paths, prompt=None, density=None, job=None, progress=lambda f, m="": None,
@@ -402,6 +426,7 @@ def run(paths, prompt=None, density=None, job=None, progress=lambda f, m="": Non
     """
     from . import analyze, automash, blend as _blend, library, mashfeat, pairs
     from . import backends, concept as _concept, lyrics as _lyrics, transitions as _trans
+    from .jobs import JobCancelled
 
     style = resolve_style(prompt, classifier=classifier)
     if density is None:
@@ -459,8 +484,10 @@ def run(paths, prompt=None, density=None, job=None, progress=lambda f, m="": Non
         if (library.read(sid) or {}).get("status") == "ready":
             try:
                 mashfeat.compute(sid)
-            except Exception:
-                pass
+            except JobCancelled:
+                raise
+            except Exception as e:
+                _stage_failed("melody / groove analysis", sid, e, "the mashup is planned without its melody / groove")
     _unload_beats()
 
     # ---- stage 3: lyrics (ASR) + concept, batched + cached -------------------------------------------
@@ -469,8 +496,10 @@ def run(paths, prompt=None, density=None, job=None, progress=lambda f, m="": Non
     for sid in sids:
         try:
             _lyrics.ensure(sid, backend_factory=asr_factory)
-        except Exception:
-            pass
+        except JobCancelled:
+            raise
+        except Exception as e:
+            _stage_failed("lyrics transcription", sid, e, "the mashup is planned without its lyrics")
     _empty_cache()
     _emit(progress, 0.52, "reading the lyrics")
     run_llm = guard_optional(_free_vram(), LLM_REQUIRED)
@@ -484,12 +513,16 @@ def run(paths, prompt=None, density=None, job=None, progress=lambda f, m="": Non
         try:
             prof = _concept.profile(ly, backend=cb)
             _concept.write(sid, prof)
-        except Exception:
-            pass
+        except JobCancelled:
+            raise
+        except Exception as e:
+            _stage_failed("lyric profiling", sid, e, "the mashup is planned without its lyric themes")
     try:
         cb.unload()
-    except Exception:
-        pass
+    except Exception as e:
+        import sys
+        print(f"[auto-mashup] unloading the concept model failed ({type(e).__name__}: {e}) - its memory may stay in use",
+              file=sys.stderr, flush=True)
     _empty_cache()
 
     # ---- stage 4-5: pair / role-assign + lyrics-aware scoring ----------------------------------------

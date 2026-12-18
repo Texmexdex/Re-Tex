@@ -5,14 +5,14 @@
 //                  section). Your section markers, if you've set any, steer it.
 //   Glitch chops   chops the lane's own audio in place: stutters, rolls, repeats, skips, gates, displacements.
 // The result is ordinary clips on THIS lane only, applied as one undo step (Ctrl+Z puts the lane back).
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 import { S, edit, uid, toast } from "./state.js";
 import { modal } from "./ui.js";
 
 const KEY = "readhead";
 let st = { mode: "arrange", style: "flow", chop: 50, space: 35, seed: 1, scope: "song", symmetry: "four" };
-try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch {}
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { storageFailed("ReadHead", e, false); }
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { storageFailed("ReadHead", e); } };
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 let m = null, track = null, last = null, busy = false;

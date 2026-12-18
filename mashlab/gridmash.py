@@ -1524,8 +1524,10 @@ def _edges(proj, master, sd, songs):
         try:
             if S.voicing() is not None:
                 automash._vocal_edges(S, cl, m, proj["bpb"] / m)
-        except Exception:
-            pass
+        except Exception as e:
+            import sys
+            print(f"[grid mashup] the vocal clips of {S.title} keep their rough edges: finding the breaths failed "
+                  f"({type(e).__name__}: {e})", file=sys.stderr, flush=True)
         for c in cl:
             end, nxt = own.get(id(c), (None, None))
             if nxt is not None:

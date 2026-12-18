@@ -70,7 +70,9 @@ def _midi_cfg():
     try:
         from . import appcfg
         return (appcfg.load_config() or {}).get("midi") or {}
-    except Exception:
+    except Exception as e:
+        print(f"[instruments] the MIDI settings in data/config.json can't be read ({type(e).__name__}: {e}) - using "
+              "the defaults; fix the file and restart Re-Tex", file=sys.stderr, flush=True)
         return {}
 
 
@@ -278,8 +280,12 @@ def load_plugin(inst):
     if inst.get("state"):
         try:
             pl.raw_state = base64.b64decode(inst["state"])
-        except Exception:
-            pass
+        except Exception as e:                       # no quiet fallbacks: it would play its default preset
+            from . import components
+            components.notice(f"vst_state_{key}", f"Plugin settings for {inst.get('name') or inst['path']}",
+                              "the plugin plays with its default settings instead of the ones you saved",
+                              problem=f"restoring its saved state failed: {type(e).__name__}: {e}",
+                              fix="open the plugin's editor, set it up again and save the part")
     return pl
 
 

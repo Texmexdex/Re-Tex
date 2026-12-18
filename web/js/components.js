@@ -1,7 +1,7 @@
 // When something Re-Tex needs from outside (a model, a library, a program) isn't there, or a fallback was used,
 // this says so: what isn't working, the error, what it's needed for, how to fix it, a link - and a Download button
 // where it can be fetched from here. Nothing downloads until that button is pressed (mashlab/components.py).
-import { api } from "./api.js";
+import { api, notice, storageFailed } from "./api.js";
 import { modal } from "./ui.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -88,9 +88,12 @@ export async function openComponents() {
 // Fallbacks that happened before this page was open (once per Re-Tex run, per component).
 export async function showEarlierFallbacks() {
   let r;
-  try { r = await api.get("/api/components"); } catch { return; }
+  try { r = await api.get("/api/components"); } catch (e) {
+    notice(`Couldn't ask Re-Tex which fallbacks it used before this page opened (${e.message}) - see Settings > Components`, e);
+    return;
+  }
   let seen = {};
-  try { seen = JSON.parse(localStorage.getItem("retexFallbacksSeen") || "{}"); } catch {}
+  try { seen = JSON.parse(localStorage.getItem("retexFallbacksSeen") || "{}"); } catch (e) { storageFailed("fallbacks-seen", e, false); }
   const run = String(r.since || "");
   if (seen.run !== run) seen = { run, keys: [] };
   for (const f of r.fallbacks || []) {
@@ -98,7 +101,7 @@ export async function showEarlierFallbacks() {
     seen.keys.push(f.key);
     showComponent(f, { fallback: true });
   }
-  try { localStorage.setItem("retexFallbacksSeen", JSON.stringify(seen)); } catch {}
+  try { localStorage.setItem("retexFallbacksSeen", JSON.stringify(seen)); } catch (e) { storageFailed("fallbacks-seen", e); }
 }
 export function markFallbackSeen(key, since) {
   try {
@@ -106,7 +109,7 @@ export function markFallbackSeen(key, since) {
     const s = seen.run === String(since) ? seen : { run: String(since), keys: [] };
     if (!s.keys.includes(key)) s.keys.push(key);
     localStorage.setItem("retexFallbacksSeen", JSON.stringify(s));
-  } catch {}
+  } catch (e) { storageFailed("fallbacks-seen", e); }
 }
 
 // api.js raises this for a 424 (or an error message carrying a [component:key] mark)

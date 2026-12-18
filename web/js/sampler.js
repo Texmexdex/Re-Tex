@@ -1,7 +1,7 @@
 // The sample editor window (/sample?eid=...): one clip's audio on a grid you pick, an edit list applied in order on
 // the server (mashlab/sampler.py), heard here through Web Audio, and "Apply to the clip" bakes it into a sample that
 // replaces the clip in its lane (the arrangement window swaps it in on the "sample_applied" event).
-import { api } from "./api.js";
+import { api, storageFailed } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
 const eid = new URLSearchParams(location.search).get("eid");
@@ -11,8 +11,8 @@ const GRID = [["1/2", 2], ["1/3 (half triplet)", 4 / 3], ["1/4", 1], ["1/6 (quar
   ["1/48 (32nd triplet)", 1 / 12], ["1/64", 0.0625]];
 const ECHO = [["1/4", 1], ["1/4 dotted", 1.5], ["1/4 triplet", 2 / 3], ["1/8", 0.5], ["1/8 dotted", 0.75], ["1/8 triplet", 1 / 3],
   ["1/16", 0.25], ["1/16 dotted", 0.375], ["1/2", 2]];
-const ls = (k, d) => { try { return JSON.parse(localStorage.getItem("se_" + k)) ?? d; } catch { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem("se_" + k, JSON.stringify(v)); } catch {} };
+const ls = (k, d) => { try { return JSON.parse(localStorage.getItem("se_" + k)) ?? d; } catch (e) { storageFailed("sample editor " + k, e, false); return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem("se_" + k, JSON.stringify(v)); } catch (e) { storageFailed("sample editor", e); } };
 
 let meta = null;                 // {eid, title, stem, bpm, bpb, beats}
 let ops = [], redo = [];         // the edit list (applied in order), and what Undo took off

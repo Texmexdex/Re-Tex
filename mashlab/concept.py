@@ -237,8 +237,10 @@ def profile(lyrics, backend=None):
     finally:
         try:
             backend.unload()
-        except Exception:
-            pass
+        except Exception as e:
+            import sys
+            print(f"[concept] unloading the concept model failed ({type(e).__name__}: {e}) - its memory may stay in use",
+                  file=sys.stderr, flush=True)
     tags = dict(base.get("tags") or {})
     tags["imagery"] = imagery(lyrics)
     val, aro = mean_vad(lyrics)
@@ -368,7 +370,10 @@ def load(sid):
         return None
     try:
         d = json.loads(p.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
+    except (ValueError, OSError) as e:
+        import sys
+        print(f"[concept] {p} can't be read ({type(e).__name__}: {e}) - the song counts as not profiled; profile its "
+              "lyrics again to replace it", file=sys.stderr, flush=True)
         return None
     if d.get("version") != VERSION:
         return None

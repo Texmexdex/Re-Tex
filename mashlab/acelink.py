@@ -126,8 +126,8 @@ def status():
                 awaiting = str(au.get("message") or au.get("screen") or "")
             elif au:
                 awaiting = str(au)
-        except Exception:
-            pass
+        except Exception as e:
+            err = f"couldn't ask ACE Studio whether it's waiting on you: {e}"
         try:
             pi = _run(["project", "info"], timeout=6)
             pname = str(pi.get("projectName") or "")
@@ -141,8 +141,9 @@ def status():
             try:
                 pd = _run(["project", "dirty"], timeout=6)
                 dirty = bool(pd.get("dirty") or pd.get("isDirty") or pd.get("hasUnsavedChanges"))
-            except Exception:
-                pass
+            except Exception as e:                   # unknown is not "no unsaved changes": ensure_clean_stage stops
+                dirty = None
+                err = f"couldn't ask ACE Studio whether the open project has unsaved changes: {e}"
     return dict(installed=True, cli=exe, running=running, bridge=bridge, awaiting_user=awaiting,
                 project_name=pname, dirty=dirty, is_temp=is_temp, error=err)
 
@@ -167,6 +168,9 @@ def ensure_running(wait_s=90):
 def ensure_clean_stage(bpm=120.0, allow_discard_temp=True):
     """Open a fresh staging project in ACE Studio at `bpm` without clobbering an unsaved user project."""
     st = ensure_running()
+    if st["dirty"] is None:
+        raise AceError(st["error"] + " - so Re-Tex won't open a new project over it. Try again, or save / close the "
+                       "project in ACE Studio first.", code="NOT_READY")
     if st["dirty"] and not (allow_discard_temp and st["is_temp"] and not st["project_name"]):
         who = f"'{st['project_name']}'" if st["project_name"] else "an unsaved project"
         raise AceError(
@@ -417,8 +421,9 @@ def wait_job(job_id, progress=lambda f, m="": None, lo=0.0, hi=1.0, cancelled=la
                 j = _run(["job", "get", str(job_id)], timeout=10)
                 if j.get("cancelable") or j.get("cancellable"):
                     _run(["job", "cancel", str(job_id)], timeout=15)
-            except Exception:
-                pass
+            except Exception as e:
+                raise AceError(f"cancelled here, but ACE Studio didn't confirm it stopped job {job_id} ({e}) - it may "
+                               "still be running (and using credits): check ACE Studio's job list", code="CANCELLED")
             raise AceError("cancelled", code="CANCELLED")
         if time.time() - t0 > timeout_s:
             raise AceError(f"{label} timed out after {int(timeout_s)}s", code="TIMEOUT")
@@ -478,7 +483,11 @@ def wait_settled_result_ids(job_id, kit="music-enhancer", title=None, timeout_s=
     if durable:
         return durable
 
-    # Fallback: resolve durable IDs from account cloud history (matched by title when given)
+    # Fallback: resolve durable IDs from account cloud history (matched by title when given) - and say so
+    import sys
+    print(f"[ACE Studio] fallback: the results of job {job_id} didn't settle within {timeout_s:.0f}s, so they're "
+          "looked up in your cloud history instead (by title, else the newest takes - check they're the right ones)",
+          file=sys.stderr, flush=True)
     try:
         hist = cloud_history(kit=kit, max_pages=1, refresh=True)
         if title:
@@ -492,8 +501,9 @@ def wait_settled_result_ids(job_id, kit="music-enhancer", title=None, timeout_s=
             if top_task:
                 return [h["result_id"] for h in hist if h.get("task_id") == top_task]
             return [h["result_id"] for h in hist[:2]]
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[ACE Studio] looking up job {job_id}'s results in the cloud history failed too ({type(e).__name__}: "
+              f"{e}) - using the temporary result ids, which may stop working", file=sys.stderr, flush=True)
 
     return [str(r.get("id") or r.get("resultId")) for r in last_items if (r.get("id") or r.get("resultId"))]
 
@@ -609,8 +619,10 @@ def fetch_staged_result(result_id, dst_path, kit="music-enhancer", progress=lamb
             for item in cloud_history(kit=kit, max_pages=3, refresh=refresh_flag):
                 if item["result_id"] == rid:
                     return item
-        except Exception:
-            pass
+        except Exception as e:
+            import sys
+            print(f"[ACE Studio] couldn't read the cloud history to find take {rid} ({type(e).__name__}: {e}) - "
+                  "carrying on without it", file=sys.stderr, flush=True)
         return None
 
     def _save_local(local_file):
@@ -656,7 +668,7 @@ def fetch_staged_result(result_id, dst_path, kit="music-enhancer", progress=lamb
         return _save_local(item["local_path"])
 
     # 3. Fallback: place onto a fresh audio track and export audio cleanly (no silent data loss)
-    progress(lo + 0.7 * (hi - lo), "ACE Studio: bouncing staged take")
+    progress(lo + 0.7 * (hi - lo), "ACE Studio: fallback - the take isn't on disk, bouncing it from a track")
     tr = create_audio_track(name="Re-Tex Export")
     tuuid = tr.get("trackUuid") or tr.get("uuid")
     if not tuuid:
@@ -759,5 +771,11 @@ def vault_register(kind, source, title, prompt="", tags=None, instrument=None, b
         tmp.write_text(json.dumps(cat, indent=2), encoding="utf-8")
         tmp.replace(cat_path)
         return entry
-    except Exception:
+    except Exception as e:                           # no quiet failures: the take isn't in your library catalog
+        import sys
+        print(f"[ACE Studio] couldn't add '{title}' to {cat_path} ({type(e).__name__}: {e})", file=sys.stderr, flush=True)
+        components.notice("ace_vault", "ACE Studio Library catalog",
+                          "new takes aren't added to your ACE Studio Library catalog (so they can't be reused for 0 "
+                          "credits from there)", problem=f"{cat_path}: {type(e).__name__}: {e}",
+                          fix="close anything that has catalog.json open, and check it's valid JSON")
         return None

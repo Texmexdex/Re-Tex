@@ -133,7 +133,8 @@ export async function openSettings() {
 
 async function restart(msg) {
   let before = null;
-  try { before = (await api.get("/api/whoami")).pid; } catch {}
+  try { before = (await api.get("/api/whoami")).pid; }
+  catch (e) { msg.innerHTML = `<span class="set-bad">✕ couldn't reach Re-Tex to restart it: ${esc(e.message)}</span>`; return; }
   try { await api.post("/api/restart"); } catch (e) { msg.innerHTML = `<span class="set-bad">✕ ${esc(e.message)}</span>`; return; }
   msg.innerHTML = '<span class="spinner"></span> restarting…';
   for (let i = 0; i < 120; i++) {           // up to ~60 s

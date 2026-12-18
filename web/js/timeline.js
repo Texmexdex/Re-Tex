@@ -2,7 +2,7 @@
 // Overlapping clips on a track are laid out in stacked sub-rows so every layer stays visible and grabbable.
 import { ICONS } from "./icons.js";
 import { S, on, emit, edit, uid, clone, fullSong, STEMS, STEM_COLORS, secPerBeat, transportPos, songMult, ensureSongInProject, toast, syncNow, editProjectMarks, projectInfo, useSongGrid, makeSongGrid, isMidiSong, stemLabel, stemColor } from "./state.js";
-import { api, peaks, peaksHi } from "./api.js";
+import { api, peaks, peaksHi, storageFailed, noticeOnce } from "./api.js";
 import { songToolItems, openGrid } from "./songtools.js";
 import { landing, tempoParts, songMarks, moveMark, addMark, deleteMark, shiftMarks, barStart, setBpb, tapReplace, confirmMarks, lockActive, lockView } from "./timing.js";
 import { pieces, wAtU, uAtW, stretchSpan, resetSpan, setSpanPitch } from "./warps.js";
@@ -24,7 +24,7 @@ let waveGain = +(localStorage.getItem("waveGain") || 1) || 1;
 const waveLabel = () => `wave ×${waveGain < 9.95 ? (Math.round(waveGain * 10) / 10).toString() : Math.round(waveGain)}`;          // Ctrl+Shift+wheel: magnify the drawn waveforms (display only)
 function setWaveGain(v) {
   waveGain = Math.max(1, Math.min(16, v));
-  try { localStorage.setItem("waveGain", String(waveGain)); } catch {}
+  try { localStorage.setItem("waveGain", String(waveGain)); } catch (e) { storageFailed("timeline", e); }
   const b = document.getElementById("waveGain");
   if (b) { b.textContent = waveLabel(); b.classList.toggle("on", waveGain > 1); }
   dirty = true;
@@ -53,7 +53,7 @@ const rateOf = (c) => c.rate || 1;
 let lyricsOverlay = localStorage.getItem("lyricsOverlay") === "1";
 export function toggleLyricsOverlay(on = !lyricsOverlay) {
   lyricsOverlay = on;
-  try { localStorage.setItem("lyricsOverlay", lyricsOverlay ? "1" : "0"); } catch {}
+  try { localStorage.setItem("lyricsOverlay", lyricsOverlay ? "1" : "0"); } catch (e) { storageFailed("timeline", e); }
   document.getElementById("lyrOverlay")?.classList.toggle("on", lyricsOverlay);
   dirty = true;
 }
@@ -175,7 +175,7 @@ export function buildHeaders() {
     <button id="helpKeys" title="All shortcuts and mouse moves">${ICONS.keyboard}</button>`;
   headers.appendChild(top);
   top.querySelector("#addTrack").onclick = () => edit((p) => p.tracks.push({ id: uid("t"), name: `Track ${p.tracks.length + 1}`, role: "any", color: "#8e9198", gain_db: 0, pan: 0, mute: false, solo: false, hpf: 0, lpf: 0, duck: 0, pocket: 0 }), { label: "Add track" });
-  top.querySelector("#snapSel").onchange = (e) => { snapMode = e.target.value; try { localStorage.setItem("snap", snapMode); } catch {} e.target.blur(); };
+  top.querySelector("#snapSel").onchange = (e) => { snapMode = e.target.value; try { localStorage.setItem("snap", snapMode); } catch (e) { storageFailed("timeline", e); } e.target.blur(); };
   top.querySelector("#zoomIn").onclick = () => zoomAt(view.w / 2, 1.4);
   top.querySelector("#zoomOut").onclick = () => zoomAt(view.w / 2, 1 / 1.4);
   top.querySelector("#zoomFit").onclick = fit;
@@ -286,7 +286,7 @@ function clampScroll() {
 export function setTrackScale(v, anchorY = null) {
   const old = hScale;
   hScale = Math.max(0.6, Math.min(6, v));
-  try { localStorage.setItem("trackScale", String(hScale)); } catch {}
+  try { localStorage.setItem("trackScale", String(hScale)); } catch (e) { storageFailed("timeline", e); }
   if (anchorY != null) view.scrollY = (view.scrollY + anchorY - RULER) * hScale / old - (anchorY - RULER);
   L = null; clampScroll(); positionHeaders(); dirty = true;
 }
@@ -395,7 +395,9 @@ const midiData = new Map(), midiLoading = new Set();
 function loadMidi(sid) {
   if (midiLoading.has(sid)) return;
   midiLoading.add(sid);
-  api.get(`/api/midi/${sid}`).then((d) => { midiData.set(sid, d); dirty = true; }).catch(() => {}).finally(() => midiLoading.delete(sid));
+  api.get(`/api/midi/${sid}`).then((d) => { midiData.set(sid, d); dirty = true; })
+    .catch((e) => noticeOnce("midi:" + sid, `Couldn't load the MIDI notes of ${sid} (${e.message}) - its clips are drawn without them`, e))
+    .finally(() => midiLoading.delete(sid));
 }
 export function midiPartOf(c) {
   const d = midiData.get(c.song);
@@ -667,7 +669,7 @@ export async function alignSongToGrid(sid) {
   try {
     const fresh = await fullSong(sid);
     if (fresh) resolved.set(sid, fresh);
-  } catch { return 0; }
+  } catch (e) { toast(`Couldn't line the song's clips up with its grid: loading it failed (${e.message})`, true, 8000); console.error(e); return 0; }
   if (!isLocked(sid)) return 0;
   const mine = S.project.clips.filter((c) => c.song === sid);
   if (!mine.length) return 0;
@@ -737,7 +739,8 @@ function loadClipData(c) {
     resolved.set(c.song, info);
     if (pk) peakData.set(k, pk);
     dirty = true;
-  }).catch(() => {}).finally(() => loading.delete(k));
+  }).catch((e) => noticeOnce("clip:" + k, `Couldn't load ${c.stem} of ${c.song} (${e.message}) - its clip is drawn empty`, e))
+    .finally(() => loading.delete(k));
 }
 export function forgetSong(id) {
   resolved.delete(id);

@@ -11,21 +11,28 @@ from abc import ABC, abstractmethod
 def available_modes():
     """Which separation modes are usable on this install. Demucs is always present (local default); the
     BS-RoFormer Ultra/SW/blend modes require their checkpoints (separate.ultra_available / SW_CKPT)."""
-    from .. import separate
+    from .. import components, separate
     modes = ["demucs"]
+    # no quiet fallbacks: a mode that isn't offered says why (the page shows it once per run, with the fix)
     try:
         if separate.ultra_available():
             modes.append("ultra")
-    except Exception:
-        pass
+        else:
+            components.fallback("sep_ultra", "the Ultra separation mode (and the SW + Ultra blend) isn't offered")
+    except Exception as e:
+        components.fallback("sep_ultra", "the Ultra separation mode (and the SW + Ultra blend) isn't offered",
+                            problem=f"checking for the BS-Roformer Ultra model failed: {type(e).__name__}: {e}")
     try:
         from ..config import SEP_MODELS
         if (SEP_MODELS / separate.SW_CKPT).exists():
             modes.append("sw")
             if "ultra" in modes:
                 modes.append("blend")
-    except Exception:
-        pass
+        else:
+            components.fallback("sep_sw", "the SW separation mode (and the SW + Ultra blend) isn't offered")
+    except Exception as e:
+        components.fallback("sep_sw", "the SW separation mode (and the SW + Ultra blend) isn't offered",
+                            problem=f"checking for the BS-Roformer SW model failed: {type(e).__name__}: {e}")
     return modes
 
 

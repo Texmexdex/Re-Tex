@@ -303,7 +303,12 @@ def form(sid, info=None):
         pass
     try:
         secs = analyze(sid)
-    except Exception:
+    except Exception as e:                           # no quiet failures: the song view would just show no form
+        from . import components
+        components.notice(f"songform_{sid}", f"Song form of {info.get('title') or sid}",
+                          "the song view shows no intro / verse / chorus sections for it",
+                          problem=f"working out the form failed: {type(e).__name__}: {e}",
+                          fix="re-analyze the song; if it keeps failing, this error is the bug to report")
         return None
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps({"key": key, "sections": secs}), encoding="utf-8")

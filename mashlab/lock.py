@@ -171,7 +171,10 @@ def report_all():
     for f in P.PROJECTS.glob("*.json"):
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            import sys
+            print(f"[lock] project {f.name} is left out of the lock overview: it can't be read ({type(e).__name__}: "
+                  f"{e})", file=sys.stderr, flush=True)
             continue
         used = {c.get("song") for c in d.get("clips") or []}
         for sid, s in (d.get("songs") or {}).items():
@@ -201,7 +204,10 @@ def fix_of(info):
     try:
         _, rp = repaired(info, None)
         return dict(method=rp["method"], sec20=rp["sec20"])
-    except Exception:
+    except Exception as e:
+        import sys
+        print(f"[lock] couldn't work out what 'Repair, then lock' would do for {info.get('title') or info.get('id')} "
+              f"({type(e).__name__}: {e}) - no preview of it", file=sys.stderr, flush=True)
         return None
 
 
@@ -213,7 +219,10 @@ def in_use(sid, lock_sig):
     for f in P.PROJECTS.glob("*.json"):
         try:
             s = (json.loads(f.read_text(encoding="utf-8")).get("songs") or {}).get(sid)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            import sys
+            print(f"[lock] project {f.name} can't be read ({type(e).__name__}: {e}) - it isn't counted when checking "
+                  "whether this lock is in use", file=sys.stderr, flush=True)
             continue
         if s and s.get("lock") and sig(info, s.get("marks")) == lock_sig:
             return True
@@ -500,8 +509,10 @@ def check(sid, marks=None):
             for st in ("bass", "other", "vocals"):
                 try:
                     parts.append(library.load_stem(sid, st).mean(0))
-                except Exception:
-                    pass
+                except Exception as e:
+                    import sys
+                    print(f"[lock] the {st} stem of {sid} couldn't be loaded ({type(e).__name__}: {e}) - the check "
+                          "listens to the other stems only", file=sys.stderr, flush=True)
             if parts:
                 mn = min(len(x) for x in parts)
                 mix_mono = sum(x[:mn] for x in parts)

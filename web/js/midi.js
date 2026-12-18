@@ -54,7 +54,7 @@ export async function midiSongBar(song) {
   if (!song || song.kind !== "midi") { bar.hidden = true; bar.innerHTML = ""; return; }
   bar.hidden = false;
   let d;
-  try { d = await api.get(`/api/midi/${song.id}`); } catch { return; }
+  try { d = await api.get(`/api/midi/${song.id}`); } catch (e) { toast(`Couldn't load the MIDI parts of ${song.title || song.id} (${e.message})`, true, 8000); console.error(e); return; }
   bar.innerHTML = d.parts.map((p) => `<button class="small" data-pid="${esc(p.id)}" title="${esc(p.name)} - ${esc(p.instrument_label)} (${p.notes.length} notes). Click for its piano roll, instrument, name…">
       <span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${stemColor(p.id, song)}"></span>${esc(p.name)}
       <span style="color:var(--dim);margin-left:4px">${esc(p.instrument_label)}</span></button>`).join("")
@@ -99,7 +99,9 @@ function partMenu(e, song, p) {
 let sf2Cache = new Map();
 async function presetsFor(path) {
   if (!path) return [];
-  if (!sf2Cache.has(path)) sf2Cache.set(path, api.get(`/api/instruments/sf2?path=${encodeURIComponent(path)}`).then((r) => r.presets).catch(() => []));
+  if (!sf2Cache.has(path)) sf2Cache.set(path, api.get(`/api/instruments/sf2?path=${encodeURIComponent(path)}`).then((r) => r.presets).catch((e) => {
+    toast(`Couldn't read the presets in ${path} (${e.message}) - the list is empty`, true, 8000); console.error(e); sf2Cache.delete(path); return [];
+  }));
   return sf2Cache.get(path);
 }
 
@@ -532,7 +534,9 @@ export async function instrumentDialog(sid, pid) {
         const r = await api.post("/api/midi/chops", { song: inst.song, stem: inst.stem, slice: inst.slice, from: inst.from, to: inst.to });
         inst.chops = r.chops;
         if (inst.sayText && inst.slice === "words") {      // new chops: find the typed words again
-          const sr = await api.post("/api/midi/say", { chops: r.chops, text: inst.sayText }).catch(() => null);
+          const sr = await api.post("/api/midi/say", { chops: r.chops, text: inst.sayText }).catch((e) => {
+            toast(`Couldn't find your typed words in the new chops (${e.message}) - the old sequence is kept`, true, 8000); console.error(e); return null;
+          });
           if (sr) Object.assign(inst, { sequence: sr.sequence, sayMissing: sr.missing });
         } else delete inst.sequence;
         delete inst.pitches;

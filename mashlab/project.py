@@ -169,8 +169,11 @@ def list_projects():
             out.append(dict(id=d["id"], name=d.get("name"), bpm=d.get("bpm"), modified=d.get("modified", 0),
                             songs=list(d.get("songs", {}).keys()), n_clips=len(d.get("clips", [])),
                             branch_of=d.get("branch_of")))
-        except Exception:
-            pass
+        except Exception as e:                       # no quiet failures: it would just be missing from the list
+            from . import components
+            components.notice(f"project_list_{p.name}", f"Project file {p.name}", "it's left out of the project list",
+                              problem=f"{p}: {type(e).__name__}: {e}",
+                              fix="restore it from a backup, or fix the JSON (the console shows the error)")
     return sorted(out, key=lambda x: x["modified"], reverse=True)
 
 
@@ -228,7 +231,11 @@ def freeze_song_grid(sid, old_marks, skip=None):
     for f in PROJECTS.glob("*.json"):
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            from . import components
+            components.notice(f"project_freeze_{f.name}", f"Project file {f.name}",
+                              "it didn't keep the grid it had been playing (it will follow the song's new grid)",
+                              problem=f"{f}: {type(e).__name__}: {e}", fix="restore it from a backup, or fix the JSON")
             continue
         s = (d.get("songs") or {}).get(sid)
         if s is None or "marks" in s or d.get("id") == skip:
@@ -321,7 +328,11 @@ def remap_song_beats(sid, old_beats, new_beats, old_bpm=None, new_bpm=None, old_
     for p in PROJECTS.glob("*.json"):
         try:
             proj = json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
+        except Exception as e:
+            from . import components
+            components.notice(f"project_retime_{p.name}", f"Project file {p.name}",
+                              "its clips weren't moved to the song's new tempo, so they may now be off the beat",
+                              problem=f"{p}: {type(e).__name__}: {e}", fix="restore it from a backup, or fix the JSON")
             continue
         if sid not in proj.get("songs", {}):
             continue

@@ -37,9 +37,15 @@ _lock = threading.Lock()
 def _load(path):
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except (FileNotFoundError, ValueError):
+    except FileNotFoundError:
         return {}
+    except ValueError as e:                          # stop rather than start over (and overwrite it) quietly
+        raise RuntimeError(f"{path} is damaged ({e}) - Re-Tex won't read or overwrite it. Fix the JSON, or delete "
+                           "the file to start it over (what it held is then lost), and try again.") from e
+    if not isinstance(d, dict):
+        raise RuntimeError(f"{path} holds a {type(d).__name__}, not what Re-Tex wrote there - Re-Tex won't read or "
+                           "overwrite it. Delete the file to start it over, and try again.")
+    return d
 
 
 def _save(path, d):
@@ -74,7 +80,10 @@ def read_tags(path):
         r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json",
                             str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
         j = json.loads(r.stdout or "{}")
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        from . import components
+        components.fallback("ffmpeg", "artist / album / genre / year aren't read from the songs' file tags",
+                            problem=f"ffprobe failed on {path}: {type(e).__name__}: {e}")
         return {}
     tags = {}
     for src in [j.get("format", {}).get("tags", {})] + [s.get("tags", {}) for s in j.get("streams", [])]:
@@ -208,7 +217,14 @@ def guess_genres(ids=None, progress=lambda f, m="": None, cancelled=lambda: Fals
                 {"role": "user", "content": "Pick one genre for each song:\n" + "\n".join(lines)}]
         try:
             res = client.chat_json(msgs, schema, max_tokens=900, temperature=0.2, seed=1)
-        except Exception:
+        except Exception as e:                       # no quiet failures: these songs are left without a genre
+            import sys
+            print(f"[genres] a batch of {len(lines)} songs got no genre: the model failed ({type(e).__name__}: {e})",
+                  file=sys.stderr, flush=True)
+            from . import components
+            components.notice("genre_llm", "Genre labelling", "some songs were left without a genre",
+                              problem=f"{type(e).__name__}: {e}",
+                              fix="check the language model (Settings) and run genre labelling again")
             continue
         with _lock:
             d = _load(META)
@@ -250,7 +266,10 @@ def compare_all(progress=lambda f, m="": None, cancelled=lambda: False):
         progress(n / max(1, len(todo)), f"comparing songs: {n + 1}/{len(todo)}")
         try:
             r = automash.match_list(sid)
-        except Exception:
+        except Exception as e:
+            import sys
+            print(f"[compare] song {sid} wasn't compared ({type(e).__name__}: {e}) - it's tried again next time",
+                  file=sys.stderr, flush=True)
             continue
         with _lock:
             d = compat_state()
